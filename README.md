@@ -13,12 +13,15 @@ It uses the built-in Windows OCR engine through PowerShell, so it does not requi
 ## Tool
 
 - `ocr_image`: extracts text from a local image.
+- `ocr_clipboard_image`: extracts text from the current Windows clipboard image.
 
 Arguments:
 
 - `image_path`: local image path.
 - `language`: `auto`, `en-US`, or `zh-Hans-CN`.
 - `include_json`: include bounding boxes and line details.
+
+For `ocr_clipboard_image`, take a screenshot with `Win+Shift+S`, then call the tool without `image_path`.
 
 ## Quick test
 

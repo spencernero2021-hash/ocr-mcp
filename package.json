@@ -1,6 +1,6 @@
 {
   "name": "local-ocr-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
   "description": "Offline Windows OCR MCP server for Claude Code and other MCP clients",

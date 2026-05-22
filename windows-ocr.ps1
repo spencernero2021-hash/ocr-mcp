@@ -1,6 +1,9 @@
 param(
-  [Parameter(Mandatory = $true)]
+  [Parameter(Mandatory = $true, ParameterSetName = "Path")]
   [string] $ImagePath,
+
+  [Parameter(Mandatory = $true, ParameterSetName = "Clipboard")]
+  [switch] $Clipboard,
 
   [string] $Language = "auto"
 )
@@ -28,7 +31,26 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime
 [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType = WindowsRuntime] | Out-Null
 [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime] | Out-Null
 
-$resolved = (Resolve-Path -LiteralPath $ImagePath).Path
+$source = "file"
+$tempPath = $null
+
+if ($PSCmdlet.ParameterSetName -eq "Clipboard") {
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Drawing
+
+  $image = [System.Windows.Forms.Clipboard]::GetImage()
+  if ($null -eq $image) {
+    throw "No image found in the clipboard."
+  }
+
+  $tempPath = Join-Path ([System.IO.Path]::GetTempPath()) ("local-ocr-clipboard-{0}.png" -f ([guid]::NewGuid()))
+  $image.Save($tempPath, [System.Drawing.Imaging.ImageFormat]::Png)
+  $image.Dispose()
+  $resolved = $tempPath
+  $source = "clipboard"
+} else {
+  $resolved = (Resolve-Path -LiteralPath $ImagePath).Path
+}
 
 if ($Language -eq "auto") {
   $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
@@ -68,9 +90,16 @@ foreach ($line in $result.Lines) {
   }
 }
 
-[ordered]@{
-  imagePath = $resolved
-  language = $engine.RecognizerLanguage.LanguageTag
-  text = $result.Text
-  lines = $lines
-} | ConvertTo-Json -Depth 8
+try {
+  [ordered]@{
+    source = $source
+    imagePath = $resolved
+    language = $engine.RecognizerLanguage.LanguageTag
+    text = $result.Text
+    lines = $lines
+  } | ConvertTo-Json -Depth 8
+} finally {
+  if ($tempPath -and (Test-Path -LiteralPath $tempPath)) {
+    Remove-Item -LiteralPath $tempPath -Force
+  }
+}

@@ -36,25 +36,54 @@ const tools = [
       additionalProperties: false,
     },
   },
+  {
+    name: "ocr_clipboard_image",
+    description:
+      "Extract text from the current Windows clipboard image using the offline Windows OCR engine. Use after taking a screenshot with Win+Shift+S or copying an image.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        language: {
+          type: "string",
+          description:
+            "OCR language tag, for example auto, en-US, zh-Hans-CN. Defaults to auto.",
+          default: "auto",
+        },
+        include_json: {
+          type: "boolean",
+          description: "Return line and word bounding boxes as JSON in addition to plain text.",
+          default: false,
+        },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 function send(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);
 }
 
-function callOcr(args) {
+function callOcr(args, source = "file") {
   return new Promise((resolve, reject) => {
-    const ps = spawn("powershell.exe", [
+    const psArgs = [
       "-NoProfile",
+      "-STA",
       "-ExecutionPolicy",
       "Bypass",
       "-File",
       ocrScript,
-      "-ImagePath",
-      args.image_path,
       "-Language",
       args.language || "auto",
-    ], {
+    ];
+
+    if (source === "clipboard") {
+      psArgs.push("-Clipboard");
+    } else {
+      psArgs.push("-ImagePath", args.image_path);
+    }
+
+    const ps = spawn("powershell.exe", psArgs, {
       windowsHide: true,
       cwd: process.cwd(),
     });
@@ -85,6 +114,13 @@ function callOcr(args) {
   });
 }
 
+function formatOcrResult(result, includeJson) {
+  const text = result.text?.trim() || "";
+  return includeJson
+    ? `OCR text:\n${text}\n\nOCR JSON:\n${JSON.stringify(result, null, 2)}`
+    : text || "(No text recognized.)";
+}
+
 async function handle(request) {
   const { id, method, params } = request;
 
@@ -108,7 +144,7 @@ async function handle(request) {
     const name = params?.name;
     const args = params?.arguments || {};
 
-    if (name !== "ocr_image") {
+    if (name !== "ocr_image" && name !== "ocr_clipboard_image") {
       return {
         jsonrpc: "2.0",
         id,
@@ -116,11 +152,11 @@ async function handle(request) {
       };
     }
 
-    const result = await callOcr(args);
-    const text = result.text?.trim() || "";
-    const payload = args.include_json
-      ? `OCR text:\n${text}\n\nOCR JSON:\n${JSON.stringify(result, null, 2)}`
-      : text || "(No text recognized.)";
+    const result = await callOcr(
+      args,
+      name === "ocr_clipboard_image" ? "clipboard" : "file",
+    );
+    const payload = formatOcrResult(result, args.include_json);
 
     return {
       jsonrpc: "2.0",
